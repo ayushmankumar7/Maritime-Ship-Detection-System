@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ship Detections - Maritime Surveillance</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; }
+        #map { height: 100%; width: 100%; }
+
+        .info-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(15, 23, 42, 0.92);
+            color: #e2e8f0;
+            padding: 16px 20px;
+            border-radius: 12px;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-size: 13px;
+            line-height: 1.7;
+            z-index: 1000;
+            min-width: 200px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .info-panel h3 {
+            font-size: 15px;
+            margin-bottom: 8px;
+            color: #fff;
+        }
+        .info-panel .stat { display: flex; justify-content: space-between; }
+        .info-panel .stat b { color: #fff; }
+        .info-panel .divider {
+            border-top: 1px solid rgba(255,255,255,0.15);
+            margin: 8px 0;
+        }
+        .dot { display: inline-block; width: 10px; height: 10px;
+                border-radius: 50%; margin-right: 6px; }
+
+        .filter-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(15, 23, 42, 0.92);
+            color: #e2e8f0;
+            padding: 14px 18px;
+            border-radius: 12px;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-size: 13px;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .filter-panel label {
+            display: block;
+            cursor: pointer;
+            padding: 3px 0;
+            user-select: none;
+        }
+        .filter-panel label:hover { color: #fff; }
+        .filter-panel input { margin-right: 8px; cursor: pointer; }
+
+        .leaflet-popup-content-wrapper {
+            border-radius: 10px !important;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3) !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div class="info-panel">
+        <h3>&#x1F6F0;&#xFE0F; Detection Summary</h3>
+        <div class="stat">
+            <span>&#x1F6A2; Total ships</span>
+            <b>93</b>
+        </div>
+        <div class="stat">
+            <span><span class="dot" style="background:#2ecc71"></span>High conf</span>
+            <b>5</b>
+        </div>
+        <div class="stat">
+            <span><span class="dot" style="background:#e67e22"></span>Medium conf</span>
+            <b>68</b>
+        </div>
+        <div class="stat">
+            <span><span class="dot" style="background:#e74c3c"></span>Low conf</span>
+            <b>20</b>
+        </div>
+        <div class="divider"></div>
+        <div class="stat">
+            <span>Avg confidence</span>
+            <b>49%</b>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; margin-top:8px;">
+            Click any marker for analysis
+        </div>
+    </div>
+
+    <div class="filter-panel">
+        <div style="font-weight:600; margin-bottom:8px; color:#fff;">Filters</div>
+        <label>
+            <input type="checkbox" id="cb-high" checked onchange="updateFilters()">
+            <span class="dot" style="background:#2ecc71"></span>High (5)
+        </label>
+        <label>
+            <input type="checkbox" id="cb-medium" checked onchange="updateFilters()">
+            <span class="dot" style="background:#e67e22"></span>Medium (68)
+        </label>
+        <label>
+            <input type="checkbox" id="cb-low" checked onchange="updateFilters()">
+            <span class="dot" style="background:#e74c3c"></span>Low (20)
+        </label>
+        <div class="divider"></div>
+        <label>
+            <input type="checkbox" id="cb-heat" onchange="toggleHeat()">
+            Heatmap overlay
+        </label>
+    </div>
+
+    <script>
+        // Detection data
+        var detections = [{"id": 1, "lat": 41.823818, "lon": 16.897967, "confidence": 0.773, "conf_pct": 77, "color": "#2ecc71", "level": "high", "label": "HIGH", "radius": 12, "peak_intensity": 255, "mean_intensity": 203.9, "contrast_ratio": 5.0, "area_px": 264, "est_size_m2": 26350, "est_length_m": 162, "pixel_x": 19413, "pixel_y": 11574}, {"id": 2, "lat": 41.649073, "lon": 16.816433, "confidence": 0.757, "conf_pct": 76, "color": "#2ecc71", "level": "high", "label": "HIGH", "radius": 12, "peak_intensity": 255, "mean_intensity": 207.4, "contrast_ratio": 5.2, "area_px": 182, "est_size_m2": 18150, "est_length_m": 135, "pixel_x": 19760, "pixel_y": 13572}, {"id": 3, "lat": 42.753216, "lon": 16.727763, "confidence": 0.737, "conf_pct": 74, "color": "#2ecc71", "level": "high", "label": "HIGH", "radius": 12, "peak_intensity": 255, "mean_intensity": 179.3, "contrast_ratio": 4.7, "area_px": 1988, "est_size_m2": 198800, "est_length_m": 446, "pixel_x": 22460, "pixel_y": 1742}, {"id": 4, "lat": 41.796423, "lon": 16.865223, "confidence": 0.704, "conf_pct": 70, "color": "#2ecc71", "level": "high", "label": "HIGH", "radius": 12, "peak_intensity": 255, "mean_intensity": 202.2, "contrast_ratio": 5.0, "area_px": 114, "est_size_m2": 11450, "est_length_m": 107, "pixel_x": 19631, "pixel_y": 11914}, {"id": 5, "lat": 42.894199, "lon": 16.796508, "confidence": 0.702, "conf_pct": 70, "color": "#2ecc71", "level": "high", "label": "HIGH", "radius": 12, "peak_intensity": 253, "mean_intensity": 185.7, "contrast_ratio": 4.0, "area_px": 610, "est_size_m2": 60950, "est_length_m": 247, "pixel_x": 22140, "pixel_y": 127}, {"id": 6, "lat": 42.77793, "lon": 16.989737, "confidence": 0.667, "conf_pct": 67, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 248, "mean_intensity": 171.1, "contrast_ratio": 4.3, "area_px": 3141, "est_size_m2": 314100, "est_length_m": 560, "pixel_x": 20385, "pixel_y": 1136}, {"id": 7, "lat": 41.449571, "lon": 17.559856, "confidence": 0.663, "conf_pct": 66, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 203.1, "contrast_ratio": 4.0, "area_px": 242, "est_size_m2": 24200, "est_length_m": 156, "pixel_x": 13271, "pixel_y": 14703}, {"id": 8, "lat": 42.750232, "lon": 16.713888, "confidence": 0.662, "conf_pct": 66, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 247, "mean_intensity": 173.6, "contrast_ratio": 4.1, "area_px": 892, "est_size_m2": 89200, "est_length_m": 299, "pixel_x": 22567, "pixel_y": 1792}, {"id": 9, "lat": 42.646471, "lon": 17.949976, "confidence": 0.648, "conf_pct": 65, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 202.3, "contrast_ratio": 3.8, "area_px": 269, "est_size_m2": 26900, "est_length_m": 164, "pixel_x": 12368, "pixel_y": 1261}, {"id": 10, "lat": 42.896928, "lon": 16.858404, "confidence": 0.642, "conf_pct": 64, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 170.6, "contrast_ratio": 4.1, "area_px": 3645, "est_size_m2": 364500, "est_length_m": 604, "pixel_x": 21645, "pixel_y": 18}, {"id": 11, "lat": 42.746701, "lon": 16.800442, "confidence": 0.639, "conf_pct": 64, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 250, "mean_intensity": 178.5, "contrast_ratio": 3.7, "area_px": 898, "est_size_m2": 89850, "est_length_m": 300, "pixel_x": 21861, "pixel_y": 1719}, {"id": 12, "lat": 41.253855, "lon": 17.917067, "confidence": 0.627, "conf_pct": 63, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 209.9, "contrast_ratio": 3.4, "area_px": 231, "est_size_m2": 23100, "est_length_m": 152, "pixel_x": 9944, "pixel_y": 16298}, {"id": 13, "lat": 42.908261, "lon": 16.764346, "confidence": 0.625, "conf_pct": 63, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 174.6, "contrast_ratio": 3.7, "area_px": 9995, "est_size_m2": 999500, "est_length_m": 1000, "pixel_x": 22423, "pixel_y": 16}, {"id": 14, "lat": 42.895497, "lon": 16.816725, "confidence": 0.622, "conf_pct": 62, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 248, "mean_intensity": 172.5, "contrast_ratio": 3.8, "area_px": 1024, "est_size_m2": 102400, "est_length_m": 320, "pixel_x": 21979, "pixel_y": 87}, {"id": 15, "lat": 42.772736, "lon": 16.96685, "confidence": 0.613, "conf_pct": 61, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 253, "mean_intensity": 169.6, "contrast_ratio": 3.8, "area_px": 2012, "est_size_m2": 201250, "est_length_m": 449, "pixel_x": 20561, "pixel_y": 1222}, {"id": 16, "lat": 42.895022, "lon": 16.869038, "confidence": 0.611, "conf_pct": 61, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 170.2, "contrast_ratio": 3.8, "area_px": 1448, "est_size_m2": 144800, "est_length_m": 381, "pixel_x": 21556, "pixel_y": 25}, {"id": 17, "lat": 41.375309, "lon": 17.227048, "confidence": 0.609, "conf_pct": 61, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 206.3, "contrast_ratio": 3.7, "area_px": 142, "est_size_m2": 14150, "est_length_m": 119, "pixel_x": 15869, "pixel_y": 15969}, {"id": 18, "lat": 42.919679, "lon": 16.660614, "confidence": 0.609, "conf_pct": 61, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 248, "mean_intensity": 171.0, "contrast_ratio": 3.7, "area_px": 5394, "est_size_m2": 539450, "est_length_m": 734, "pixel_x": 23279, "pixel_y": 24}, {"id": 19, "lat": 42.903356, "lon": 16.695171, "confidence": 0.605, "conf_pct": 60, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 239, "mean_intensity": 167.1, "contrast_ratio": 3.8, "area_px": 1536, "est_size_m2": 153550, "est_length_m": 392, "pixel_x": 22973, "pixel_y": 157}, {"id": 20, "lat": 42.906555, "lon": 16.689138, "confidence": 0.601, "conf_pct": 60, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 247, "mean_intensity": 173.7, "contrast_ratio": 3.5, "area_px": 680, "est_size_m2": 68000, "est_length_m": 261, "pixel_x": 23027, "pixel_y": 130}, {"id": 21, "lat": 41.305476, "lon": 17.760264, "confidence": 0.588, "conf_pct": 59, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 201.3, "contrast_ratio": 3.6, "area_px": 165, "est_size_m2": 16500, "est_length_m": 128, "pixel_x": 11339, "pixel_y": 15969}, {"id": 22, "lat": 42.765843, "lon": 16.524007, "confidence": 0.587, "conf_pct": 59, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 170.1, "contrast_ratio": 3.5, "area_px": 17948, "est_size_m2": 1794850, "est_length_m": 1340, "pixel_x": 24129, "pixel_y": 1864}, {"id": 23, "lat": 42.90969, "lon": 16.732544, "confidence": 0.586, "conf_pct": 59, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 169.3, "contrast_ratio": 3.5, "area_px": 2989, "est_size_m2": 298900, "est_length_m": 547, "pixel_x": 22682, "pixel_y": 41}, {"id": 24, "lat": 42.894728, "lon": 16.805291, "confidence": 0.581, "conf_pct": 58, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 247, "mean_intensity": 167.5, "contrast_ratio": 3.6, "area_px": 1213, "est_size_m2": 121300, "est_length_m": 348, "pixel_x": 22070, "pixel_y": 110}, {"id": 25, "lat": 41.555489, "lon": 17.072429, "confidence": 0.575, "conf_pct": 58, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 255, "mean_intensity": 209.5, "contrast_ratio": 3.3, "area_px": 132, "est_size_m2": 13200, "est_length_m": 115, "pixel_x": 17482, "pixel_y": 14237}, {"id": 26, "lat": 42.574695, "lon": 18.195339, "confidence": 0.575, "conf_pct": 57, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 254, "mean_intensity": 191.3, "contrast_ratio": 2.6, "area_px": 1482, "est_size_m2": 148150, "est_length_m": 385, "pixel_x": 10268, "pixel_y": 1689}, {"id": 27, "lat": 42.765484, "lon": 17.147254, "confidence": 0.569, "conf_pct": 57, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 232, "mean_intensity": 178.0, "contrast_ratio": 4.5, "area_px": 138, "est_size_m2": 13750, "est_length_m": 117, "pixel_x": 19090, "pixel_y": 1064}, {"id": 28, "lat": 42.91419, "lon": 16.675965, "confidence": 0.564, "conf_pct": 56, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 11, "peak_intensity": 244, "mean_intensity": 168.4, "contrast_ratio": 3.4, "area_px": 2215, "est_size_m2": 221500, "est_length_m": 471, "pixel_x": 23146, "pixel_y": 64}, {"id": 29, "lat": 42.756896, "lon": 16.957902, "confidence": 0.56, "conf_pct": 56, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 249, "mean_intensity": 175.5, "contrast_ratio": 3.4, "area_px": 404, "est_size_m2": 40450, "est_length_m": 201, "pixel_x": 20606, "pixel_y": 1405}, {"id": 30, "lat": 42.901567, "lon": 16.831731, "confidence": 0.559, "conf_pct": 56, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 247, "mean_intensity": 187.3, "contrast_ratio": 4.2, "area_px": 91, "est_size_m2": 9100, "est_length_m": 95, "pixel_x": 21868, "pixel_y": 2}, {"id": 31, "lat": 42.476047, "lon": 18.721563, "confidence": 0.558, "conf_pct": 56, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 213.9, "contrast_ratio": 2.5, "area_px": 250, "est_size_m2": 25050, "est_length_m": 158, "pixel_x": 5760, "pixel_y": 1990}, {"id": 32, "lat": 42.758075, "lon": 17.797571, "confidence": 0.557, "conf_pct": 56, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 252, "mean_intensity": 184.9, "contrast_ratio": 2.6, "area_px": 912, "est_size_m2": 91250, "est_length_m": 302, "pixel_x": 13817, "pixel_y": 269}, {"id": 33, "lat": 42.762914, "lon": 17.77414, "confidence": 0.556, "conf_pct": 56, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 180.0, "contrast_ratio": 2.8, "area_px": 6714, "est_size_m2": 671400, "est_length_m": 819, "pixel_x": 14018, "pixel_y": 249}, {"id": 34, "lat": 42.759615, "lon": 16.501352, "confidence": 0.554, "conf_pct": 55, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 166.2, "contrast_ratio": 3.3, "area_px": 9348, "est_size_m2": 934750, "est_length_m": 967, "pixel_x": 24302, "pixel_y": 1960}, {"id": 35, "lat": 42.768696, "lon": 16.985044, "confidence": 0.553, "conf_pct": 55, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 250, "mean_intensity": 160.6, "contrast_ratio": 3.6, "area_px": 2705, "est_size_m2": 270500, "est_length_m": 520, "pixel_x": 20407, "pixel_y": 1242}, {"id": 36, "lat": 42.586089, "lon": 18.177325, "confidence": 0.547, "conf_pct": 55, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 253, "mean_intensity": 183.0, "contrast_ratio": 2.9, "area_px": 417, "est_size_m2": 41700, "est_length_m": 204, "pixel_x": 10435, "pixel_y": 1592}, {"id": 37, "lat": 42.142669, "lon": 19.251233, "confidence": 0.543, "conf_pct": 54, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 205.9, "contrast_ratio": 1.6, "area_px": 952, "est_size_m2": 95200, "est_length_m": 309, "pixel_x": 820, "pixel_y": 4771}, {"id": 38, "lat": 42.708361, "lon": 17.926342, "confidence": 0.542, "conf_pct": 54, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 190.6, "contrast_ratio": 2.2, "area_px": 2438, "est_size_m2": 243850, "est_length_m": 494, "pixel_x": 12663, "pixel_y": 627}, {"id": 39, "lat": 42.776357, "lon": 17.758862, "confidence": 0.539, "conf_pct": 54, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 182.1, "contrast_ratio": 2.6, "area_px": 21444, "est_size_m2": 2144400, "est_length_m": 1464, "pixel_x": 14168, "pixel_y": 125}, {"id": 40, "lat": 42.750829, "lon": 16.719836, "confidence": 0.539, "conf_pct": 54, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 243, "mean_intensity": 170.3, "contrast_ratio": 3.3, "area_px": 443, "est_size_m2": 44300, "est_length_m": 210, "pixel_x": 22520, "pixel_y": 1778}, {"id": 41, "lat": 42.190447, "lon": 19.208388, "confidence": 0.538, "conf_pct": 54, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 199.3, "contrast_ratio": 1.9, "area_px": 726, "est_size_m2": 72650, "est_length_m": 270, "pixel_x": 1275, "pixel_y": 4325}, {"id": 42, "lat": 42.266834, "lon": 18.848428, "confidence": 0.53, "conf_pct": 53, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 203.9, "contrast_ratio": 1.6, "area_px": 3095, "est_size_m2": 309500, "est_length_m": 556, "pixel_x": 4343, "pixel_y": 4048}, {"id": 43, "lat": 42.768992, "lon": 16.976446, "confidence": 0.528, "conf_pct": 53, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 248, "mean_intensity": 161.6, "contrast_ratio": 3.3, "area_px": 1252, "est_size_m2": 125200, "est_length_m": 354, "pixel_x": 20477, "pixel_y": 1250}, {"id": 44, "lat": 42.903942, "lon": 16.794554, "confidence": 0.528, "conf_pct": 53, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 237, "mean_intensity": 169.8, "contrast_ratio": 2.9, "area_px": 519, "est_size_m2": 51900, "est_length_m": 228, "pixel_x": 22172, "pixel_y": 24}, {"id": 45, "lat": 42.775119, "lon": 16.950886, "confidence": 0.526, "conf_pct": 53, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 216, "mean_intensity": 172.3, "contrast_ratio": 4.4, "area_px": 98, "est_size_m2": 9800, "est_length_m": 99, "pixel_x": 20694, "pixel_y": 1217}, {"id": 46, "lat": 42.752312, "lon": 17.809328, "confidence": 0.511, "conf_pct": 51, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 184.4, "contrast_ratio": 2.2, "area_px": 754, "est_size_m2": 75350, "est_length_m": 274, "pixel_x": 13710, "pixel_y": 315}, {"id": 47, "lat": 42.760051, "lon": 16.970083, "confidence": 0.509, "conf_pct": 51, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 252, "mean_intensity": 160.6, "contrast_ratio": 3.1, "area_px": 3596, "est_size_m2": 359650, "est_length_m": 600, "pixel_x": 20513, "pixel_y": 1355}, {"id": 48, "lat": 42.815665, "lon": 16.993414, "confidence": 0.508, "conf_pct": 51, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 230, "mean_intensity": 165.2, "contrast_ratio": 4.6, "area_px": 82, "est_size_m2": 8150, "est_length_m": 90, "pixel_x": 20420, "pixel_y": 723}, {"id": 49, "lat": 42.3954, "lon": 18.557045, "confidence": 0.507, "conf_pct": 51, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 254, "mean_intensity": 193.0, "contrast_ratio": 2.6, "area_px": 313, "est_size_m2": 31300, "est_length_m": 177, "pixel_x": 6990, "pixel_y": 3097}, {"id": 50, "lat": 42.094357, "lon": 19.048071, "confidence": 0.504, "conf_pct": 50, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 206.2, "contrast_ratio": 2.3, "area_px": 226, "est_size_m2": 22550, "est_length_m": 150, "pixel_x": 2401, "pixel_y": 5598}, {"id": 51, "lat": 42.75442, "lon": 16.801565, "confidence": 0.501, "conf_pct": 50, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 252, "mean_intensity": 175.8, "contrast_ratio": 2.4, "area_px": 597, "est_size_m2": 59700, "est_length_m": 244, "pixel_x": 21865, "pixel_y": 1634}, {"id": 52, "lat": 42.741503, "lon": 17.817025, "confidence": 0.5, "conf_pct": 50, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 182.5, "contrast_ratio": 2.2, "area_px": 25406, "est_size_m2": 2540650, "est_length_m": 1594, "pixel_x": 13627, "pixel_y": 421}, {"id": 53, "lat": 42.685493, "lon": 17.946113, "confidence": 0.493, "conf_pct": 49, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 186.2, "contrast_ratio": 1.9, "area_px": 38987, "est_size_m2": 3898700, "est_length_m": 1975, "pixel_x": 12457, "pixel_y": 846}, {"id": 54, "lat": 42.778958, "lon": 16.832151, "confidence": 0.489, "conf_pct": 49, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 246, "mean_intensity": 185.0, "contrast_ratio": 3.6, "area_px": 80, "est_size_m2": 8000, "est_length_m": 89, "pixel_x": 21659, "pixel_y": 1329}, {"id": 55, "lat": 42.805676, "lon": 17.360051, "confidence": 0.485, "conf_pct": 49, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 254, "mean_intensity": 176.5, "contrast_ratio": 2.2, "area_px": 592, "est_size_m2": 59200, "est_length_m": 243, "pixel_x": 17445, "pixel_y": 348}, {"id": 56, "lat": 42.702246, "lon": 17.665543, "confidence": 0.477, "conf_pct": 48, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 249, "mean_intensity": 190.2, "contrast_ratio": 3.3, "area_px": 80, "est_size_m2": 8000, "est_length_m": 89, "pixel_x": 14793, "pixel_y": 1052}, {"id": 57, "lat": 42.674458, "lon": 18.003489, "confidence": 0.472, "conf_pct": 47, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 186.0, "contrast_ratio": 1.7, "area_px": 21989, "est_size_m2": 2198900, "est_length_m": 1483, "pixel_x": 11974, "pixel_y": 885}, {"id": 58, "lat": 42.157786, "lon": 19.231076, "confidence": 0.468, "conf_pct": 47, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 206.3, "contrast_ratio": 2.1, "area_px": 192, "est_size_m2": 19200, "est_length_m": 139, "pixel_x": 1016, "pixel_y": 4640}, {"id": 59, "lat": 42.764783, "lon": 16.997574, "confidence": 0.46, "conf_pct": 46, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 207, "mean_intensity": 159.7, "contrast_ratio": 4.3, "area_px": 92, "est_size_m2": 9200, "est_length_m": 96, "pixel_x": 20299, "pixel_y": 1268}, {"id": 60, "lat": 42.668681, "lon": 18.053446, "confidence": 0.458, "conf_pct": 46, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 251, "mean_intensity": 180.5, "contrast_ratio": 1.9, "area_px": 482, "est_size_m2": 48250, "est_length_m": 220, "pixel_x": 11559, "pixel_y": 877}, {"id": 61, "lat": 42.627526, "lon": 18.118319, "confidence": 0.447, "conf_pct": 45, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 255, "mean_intensity": 181.3, "contrast_ratio": 1.7, "area_px": 5815, "est_size_m2": 581500, "est_length_m": 763, "pixel_x": 10974, "pixel_y": 1229}, {"id": 62, "lat": 42.739442, "lon": 17.65209, "confidence": 0.444, "conf_pct": 44, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 243, "mean_intensity": 184.1, "contrast_ratio": 3.0, "area_px": 144, "est_size_m2": 14350, "est_length_m": 120, "pixel_x": 14969, "pixel_y": 669}, {"id": 63, "lat": 42.763139, "lon": 16.725846, "confidence": 0.441, "conf_pct": 44, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 238, "mean_intensity": 170.5, "contrast_ratio": 3.5, "area_px": 137, "est_size_m2": 13700, "est_length_m": 117, "pixel_x": 22492, "pixel_y": 1637}, {"id": 64, "lat": 42.76326, "lon": 17.119187, "confidence": 0.438, "conf_pct": 44, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 217, "mean_intensity": 159.8, "contrast_ratio": 3.8, "area_px": 164, "est_size_m2": 16450, "est_length_m": 128, "pixel_x": 19313, "pixel_y": 1125}, {"id": 65, "lat": 42.595066, "lon": 18.2015, "confidence": 0.438, "conf_pct": 44, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 10, "peak_intensity": 233, "mean_intensity": 173.5, "contrast_ratio": 2.7, "area_px": 288, "est_size_m2": 28750, "est_length_m": 170, "pixel_x": 10252, "pixel_y": 1461}, {"id": 66, "lat": 42.762963, "lon": 17.114797, "confidence": 0.435, "conf_pct": 44, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 227, "mean_intensity": 156.0, "contrast_ratio": 3.5, "area_px": 260, "est_size_m2": 26050, "est_length_m": 161, "pixel_x": 19348, "pixel_y": 1134}, {"id": 67, "lat": 42.762, "lon": 17.108287, "confidence": 0.434, "conf_pct": 43, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 223, "mean_intensity": 154.5, "contrast_ratio": 3.7, "area_px": 238, "est_size_m2": 23750, "est_length_m": 154, "pixel_x": 19399, "pixel_y": 1153}, {"id": 68, "lat": 42.903714, "lon": 16.751265, "confidence": 0.432, "conf_pct": 43, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 246, "mean_intensity": 179.4, "contrast_ratio": 3.0, "area_px": 144, "est_size_m2": 14400, "est_length_m": 120, "pixel_x": 22521, "pixel_y": 82}, {"id": 69, "lat": 42.696987, "lon": 17.691123, "confidence": 0.425, "conf_pct": 42, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 247, "mean_intensity": 178.7, "contrast_ratio": 2.9, "area_px": 164, "est_size_m2": 16350, "est_length_m": 128, "pixel_x": 14577, "pixel_y": 1074}, {"id": 70, "lat": 42.758955, "lon": 17.829971, "confidence": 0.419, "conf_pct": 42, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 245, "mean_intensity": 182.9, "contrast_ratio": 2.6, "area_px": 190, "est_size_m2": 18950, "est_length_m": 138, "pixel_x": 13553, "pixel_y": 215}, {"id": 71, "lat": 42.898309, "lon": 16.702805, "confidence": 0.417, "conf_pct": 42, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 221, "mean_intensity": 160.3, "contrast_ratio": 3.8, "area_px": 114, "est_size_m2": 11400, "est_length_m": 107, "pixel_x": 22903, "pixel_y": 202}, {"id": 72, "lat": 42.900708, "lon": 16.763407, "confidence": 0.409, "conf_pct": 41, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 229, "mean_intensity": 173.7, "contrast_ratio": 2.7, "area_px": 214, "est_size_m2": 21450, "est_length_m": 146, "pixel_x": 22418, "pixel_y": 99}, {"id": 73, "lat": 42.746278, "lon": 17.822489, "confidence": 0.403, "conf_pct": 40, "color": "#e67e22", "level": "medium", "label": "MEDIUM", "radius": 9, "peak_intensity": 252, "mean_intensity": 182.8, "contrast_ratio": 2.5, "area_px": 174, "est_size_m2": 17350, "est_length_m": 132, "pixel_x": 13591, "pixel_y": 362}, {"id": 74, "lat": 42.170217, "lon": 19.217947, "confidence": 0.387, "conf_pct": 39, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 250, "mean_intensity": 193.7, "contrast_ratio": 2.0, "area_px": 146, "est_size_m2": 14550, "est_length_m": 121, "pixel_x": 1150, "pixel_y": 4527}, {"id": 75, "lat": 42.78276, "lon": 16.992624, "confidence": 0.382, "conf_pct": 38, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 231, "mean_intensity": 169.8, "contrast_ratio": 2.8, "area_px": 163, "est_size_m2": 16300, "est_length_m": 128, "pixel_x": 20370, "pixel_y": 1080}, {"id": 76, "lat": 42.923418, "lon": 16.646017, "confidence": 0.374, "conf_pct": 37, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 252, "mean_intensity": 182.5, "contrast_ratio": 2.1, "area_px": 188, "est_size_m2": 18750, "est_length_m": 137, "pixel_x": 23403, "pixel_y": 2}, {"id": 77, "lat": 42.895993, "lon": 16.876424, "confidence": 0.368, "conf_pct": 37, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 248, "mean_intensity": 167.2, "contrast_ratio": 2.4, "area_px": 264, "est_size_m2": 26450, "est_length_m": 163, "pixel_x": 21498, "pixel_y": 5}, {"id": 78, "lat": 42.717035, "lon": 17.601857, "confidence": 0.365, "conf_pct": 37, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 236, "mean_intensity": 181.9, "contrast_ratio": 2.5, "area_px": 84, "est_size_m2": 8400, "est_length_m": 92, "pixel_x": 15334, "pixel_y": 979}, {"id": 79, "lat": 42.756161, "lon": 16.723167, "confidence": 0.36, "conf_pct": 36, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 247, "mean_intensity": 166.5, "contrast_ratio": 2.6, "area_px": 206, "est_size_m2": 20550, "est_length_m": 143, "pixel_x": 22502, "pixel_y": 1716}, {"id": 80, "lat": 42.781617, "lon": 16.988296, "confidence": 0.347, "conf_pct": 35, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 221, "mean_intensity": 169.8, "contrast_ratio": 2.6, "area_px": 143, "est_size_m2": 14300, "est_length_m": 120, "pixel_x": 20403, "pixel_y": 1098}, {"id": 81, "lat": 42.904495, "lon": 16.807802, "confidence": 0.339, "conf_pct": 34, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 9, "peak_intensity": 215, "mean_intensity": 158.6, "contrast_ratio": 3.3, "area_px": 52, "est_size_m2": 5200, "est_length_m": 72, "pixel_x": 22066, "pixel_y": 1}, {"id": 82, "lat": 42.764218, "lon": 17.75516, "confidence": 0.3, "conf_pct": 30, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 239, "mean_intensity": 180.1, "contrast_ratio": 1.9, "area_px": 85, "est_size_m2": 8500, "est_length_m": 92, "pixel_x": 14176, "pixel_y": 261}, {"id": 83, "lat": 42.793877, "lon": 17.411958, "confidence": 0.294, "conf_pct": 29, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 219, "mean_intensity": 168.0, "contrast_ratio": 2.1, "area_px": 136, "est_size_m2": 13550, "est_length_m": 116, "pixel_x": 17005, "pixel_y": 406}, {"id": 84, "lat": 42.759869, "lon": 16.820988, "confidence": 0.286, "conf_pct": 29, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 212, "mean_intensity": 150.4, "contrast_ratio": 3.1, "area_px": 51, "est_size_m2": 5100, "est_length_m": 71, "pixel_x": 21717, "pixel_y": 1550}, {"id": 85, "lat": 42.196411, "lon": 18.932229, "confidence": 0.283, "conf_pct": 28, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 226, "mean_intensity": 173.4, "contrast_ratio": 2.1, "area_px": 64, "est_size_m2": 6400, "est_length_m": 80, "pixel_x": 3520, "pixel_y": 4678}, {"id": 86, "lat": 41.815288, "lon": 16.201166, "confidence": 0.278, "conf_pct": 28, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 224, "mean_intensity": 167.8, "contrast_ratio": 2.2, "area_px": 68, "est_size_m2": 6850, "est_length_m": 83, "pixel_x": 25109, "pixel_y": 12577}, {"id": 87, "lat": 42.198724, "lon": 18.932359, "confidence": 0.274, "conf_pct": 27, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 229, "mean_intensity": 171.0, "contrast_ratio": 2.1, "area_px": 69, "est_size_m2": 6900, "est_length_m": 83, "pixel_x": 3523, "pixel_y": 4653}, {"id": 88, "lat": 41.251132, "lon": 17.917256, "confidence": 0.271, "conf_pct": 27, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 216, "mean_intensity": 168.5, "contrast_ratio": 2.2, "area_px": 51, "est_size_m2": 5100, "est_length_m": 71, "pixel_x": 9937, "pixel_y": 16327}, {"id": 89, "lat": 41.844368, "lon": 16.188465, "confidence": 0.261, "conf_pct": 26, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 207, "mean_intensity": 160.7, "contrast_ratio": 2.3, "area_px": 77, "est_size_m2": 7700, "est_length_m": 88, "pixel_x": 25262, "pixel_y": 12278}, {"id": 90, "lat": 41.888856, "lon": 16.18496, "confidence": 0.203, "conf_pct": 20, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 8, "peak_intensity": 216, "mean_intensity": 154.3, "contrast_ratio": 1.9, "area_px": 96, "est_size_m2": 9550, "est_length_m": 98, "pixel_x": 25369, "pixel_y": 11800}, {"id": 91, "lat": 41.887415, "lon": 16.179139, "confidence": 0.184, "conf_pct": 18, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 7, "peak_intensity": 209, "mean_intensity": 154.5, "contrast_ratio": 1.9, "area_px": 51, "est_size_m2": 5100, "est_length_m": 71, "pixel_x": 25413, "pixel_y": 11823}, {"id": 92, "lat": 42.764389, "lon": 16.511102, "confidence": 0.101, "conf_pct": 10, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 7, "peak_intensity": 197, "mean_intensity": 150.7, "contrast_ratio": 1.1, "area_px": 82, "est_size_m2": 8250, "est_length_m": 91, "pixel_x": 24231, "pixel_y": 1896}, {"id": 93, "lat": 42.679519, "lon": 17.934158, "confidence": 0.087, "conf_pct": 9, "color": "#e74c3c", "level": "low", "label": "LOW", "radius": 7, "peak_intensity": 179, "mean_intensity": 143.6, "contrast_ratio": 1.3, "area_px": 62, "est_size_m2": 6250, "est_length_m": 79, "pixel_x": 12546, "pixel_y": 927}];
+        var bounds = [[41.15113235517465, 16.07913903880239], [43.02341835445093, 19.351233189990346]];
+
+        // Initialize map
+        var map = L.map('map', { zoomControl: true });
+
+        // Tile layers
+        var osmTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        });
+        var satTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '&copy; Esri',
+            maxZoom: 19
+        });
+        var darkTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; CartoDB',
+            maxZoom: 19
+        });
+
+        // Default tile layer
+        satTiles.addTo(map);
+
+        // Layer control
+        L.control.layers({
+            'Satellite': satTiles,
+            'Street': osmTiles,
+            'Dark': darkTiles
+        }, {}, { position: 'topleft' }).addTo(map);
+
+        // Fit map to detection bounds
+        map.fitBounds(bounds);
+
+        // Create markers
+        var markers = [];
+        var heatData = [];
+
+        detections.forEach(function(d) {
+            var popupHtml = '<div style="font-family:Segoe UI,system-ui,sans-serif;font-size:12px;min-width:250px;line-height:1.6">'
+                + '<div style="font-size:15px;font-weight:700;margin-bottom:8px;border-bottom:2px solid #e0e0e0;padding-bottom:6px">'
+                + '&#x1F6A2; Detection #' + d.id + '</div>'
+                + '<div style="margin-bottom:10px">'
+                + '<b>Confidence:</b> ' + d.conf_pct + '%'
+                + ' <span style="color:' + d.color + ';font-weight:bold">(' + d.label + ')</span>'
+                + '<div style="background:#e0e0e0;border-radius:4px;height:8px;margin-top:4px;overflow:hidden">'
+                + '<div style="background:' + d.color + ';width:' + d.conf_pct + '%;height:100%;border-radius:4px"></div>'
+                + '</div></div>'
+                + '<div style="background:#f5f5f5;padding:8px;border-radius:6px;margin-bottom:8px">'
+                + '<div style="font-weight:600;margin-bottom:4px">&#x1F4CA; Why detected:</div>'
+                + '<div>Peak brightness: <b>' + d.peak_intensity + '</b>/255</div>'
+                + '<div>Mean brightness: <b>' + d.mean_intensity + '</b>/255</div>'
+                + '<div>Contrast vs background: <b>' + d.contrast_ratio + '&times;</b></div>'
+                + '<div>Ship area: <b>' + d.area_px + '</b> px (~' + d.est_size_m2.toLocaleString() + ' m&sup2;)</div>'
+                + '<div>Est. length: <b>~' + d.est_length_m + 'm</b></div>'
+                + '</div>'
+                + '<div style="font-size:11px;color:#666">'
+                + '&#x1F4CD; ' + d.lat + '&deg;, ' + d.lon + '&deg;<br>'
+                + '&#x1F5BC;&#xFE0F; Pixel: (' + d.pixel_x + ', ' + d.pixel_y + ')'
+                + '</div></div>';
+
+            var circle = L.circleMarker([d.lat, d.lon], {
+                radius: d.radius,
+                color: d.color,
+                fillColor: d.color,
+                fillOpacity: 0.8,
+                weight: 2,
+                opacity: 1
+            }).bindPopup(popupHtml, { maxWidth: 300 })
+              .bindTooltip('Ship #' + d.id + ' | ' + d.conf_pct + '% | ' + d.contrast_ratio + '&times;',
+                           { direction: 'top', offset: [0, -8] });
+
+            circle._detLevel = d.level;
+            markers.push(circle);
+            circle.addTo(map);
+
+            heatData.push([d.lat, d.lon, d.confidence]);
+        });
+
+        // Heatmap layer (off by default)
+        var heatLayer = L.heatLayer(heatData, {
+            radius: 20,
+            blur: 25,
+            minOpacity: 0.3,
+            gradient: { 0.2: '#3b82f6', 0.5: '#eab308', 0.8: '#ef4444', 1.0: '#dc2626' }
+        });
+
+        // Filter functions
+        function updateFilters() {
+            var showHigh = document.getElementById('cb-high').checked;
+            var showMed = document.getElementById('cb-medium').checked;
+            var showLow = document.getElementById('cb-low').checked;
+
+            markers.forEach(function(m) {
+                var show = (m._detLevel === 'high' && showHigh)
+                        || (m._detLevel === 'medium' && showMed)
+                        || (m._detLevel === 'low' && showLow);
+                if (show) {
+                    if (!map.hasLayer(m)) map.addLayer(m);
+                } else {
+                    if (map.hasLayer(m)) map.removeLayer(m);
+                }
+            });
+        }
+
+        function toggleHeat() {
+            if (document.getElementById('cb-heat').checked) {
+                heatLayer.addTo(map);
+            } else {
+                map.removeLayer(heatLayer);
+            }
+        }
+
+        console.log('Ship detections loaded:', detections.length);
+        console.log('Bounds:', bounds);
+        console.log('First detection:', detections[0]);
+    </script>
+</body>
+</html>
